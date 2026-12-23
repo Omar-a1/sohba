@@ -1,7 +1,7 @@
 const express = require("express");
-const { getDb } = require("../db");
-const { escapeLikePattern } = require("../validators");
-const { toSafeUser, parsePositiveInt } = require("../serializers");
+const User = require("../models/User");
+const Friendship = require("../models/Friendship");
+const { toSafeUser, isValidObjectId } = require("../serializers");
 const { requireAuth } = require("../middleware/auth");
 const { HttpError } = require("../middleware/errorHandler");
 
@@ -9,9 +9,12 @@ const router = express.Router();
 
 router.use(requireAuth);
 
-router.get("/explore", (req, res, next) => {
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+router.get("/explore", async (req, res, next) => {
   try {
-    const db = getDb();
     const rawQ = typeof req.query.q === "string" ? req.query.q.trim() : "";
     const rawFilter =
       typeof req.query.filter === "string"
@@ -23,101 +26,87 @@ router.get("/explore", (req, res, next) => {
       throw new HttpError(400, "Invalid filter. Use 'all', 'friends', or 'discover'.");
     }
 
-    const conditions = ["u.id != ?"];
-    const params = [req.user.id, req.user.id];
+    const friendships = await Friendship.find({ user: req.user.id })
+      .select("friend")
+      .lean();
+    const friendIds = friendships.map((f) => f.friend);
+    const friendIdSet = new Set(friendIds.map((id) => String(id)));
+
+    const query = { _id: { $ne: req.user.id } };
 
     if (rawQ) {
-      const pattern = `%${escapeLikePattern(rawQ.toLowerCase())}%`;
-      conditions.push(
-        "(LOWER(u.full_name) LIKE ? ESCAPE '\\' OR LOWER(u.username) LIKE ? ESCAPE '\\' OR LOWER(u.bio) LIKE ? ESCAPE '\\' OR LOWER(u.location) LIKE ? ESCAPE '\\')"
-      );
-      params.push(pattern, pattern, pattern, pattern);
+      const regex = new RegExp(escapeRegex(rawQ), "i");
+      query.$or = [
+        { fullName: regex },
+        { username: regex },
+        { bio: regex },
+        { location: regex },
+      ];
     }
 
     if (filter === "friends") {
-      conditions.push("f.id IS NOT NULL");
+      query._id = { $in: friendIds, $ne: req.user.id };
     } else if (filter === "discover") {
-      conditions.push("f.id IS NULL");
+      query._id = { $nin: [...friendIds, req.user.id] };
     }
 
-    const rows = db
-      .prepare(
-        `SELECT
-           u.id, u.full_name, u.username, u.bio, u.location, u.avatar_url, u.created_at,
-           CASE WHEN f.id IS NOT NULL THEN 1 ELSE 0 END AS is_friend
-         FROM users u
-         LEFT JOIN friendships f
-           ON f.user_id = ? AND f.friend_id = u.id
-         WHERE ${conditions.join(" AND ")}
-         ORDER BY u.created_at DESC, u.id DESC`
-      )
-      .all(...params);
+    const docs = await User.find(query)
+      .select("fullName username bio location avatarUrl createdAt")
+      .sort({ createdAt: -1, _id: -1 })
+      .lean();
 
-    const friendsCountRow = db
-      .prepare("SELECT COUNT(*) AS count FROM friendships WHERE user_id = ?")
-      .get(req.user.id);
-
-    const users = rows.map((row) => ({
-      ...toSafeUser(row),
-      isFriend: Boolean(row.is_friend),
+    const users = docs.map((doc) => ({
+      ...toSafeUser(doc),
+      isFriend: friendIdSet.has(String(doc._id)),
     }));
 
     res.json({
       users,
       total: users.length,
-      friendsCount: Number(friendsCountRow.count),
+      friendsCount: friendIds.length,
     });
   } catch (err) {
     next(err);
   }
 });
 
-router.get("/:id", (req, res, next) => {
+router.get("/:id", async (req, res, next) => {
   try {
-    const targetId = parsePositiveInt(req.params.id);
-    if (!targetId) {
+    const targetId = req.params.id;
+    if (!isValidObjectId(targetId)) {
       throw new HttpError(400, "Invalid user ID.");
     }
 
-    const db = getDb();
-    const row = db
-      .prepare(
-        `SELECT
-           u.id, u.full_name, u.username, u.bio, u.location, u.avatar_url, u.created_at,
-           CASE WHEN f.id IS NOT NULL THEN 1 ELSE 0 END AS is_friend
-         FROM users u
-         LEFT JOIN friendships f
-           ON f.user_id = ? AND f.friend_id = u.id
-         WHERE u.id = ?`
-      )
-      .get(req.user.id, targetId);
+    const doc = await User.findById(targetId)
+      .select("fullName username bio location avatarUrl createdAt")
+      .lean();
 
-    if (!row) {
+    if (!doc) {
       throw new HttpError(404, "User not found.");
     }
 
-    const targetFriendsCountRow = db
-      .prepare("SELECT COUNT(*) AS count FROM friendships WHERE user_id = ?")
-      .get(targetId);
+    const [isFriendDoc, targetFriendsCount] = await Promise.all([
+      Friendship.exists({ user: req.user.id, friend: targetId }),
+      Friendship.countDocuments({ user: targetId }),
+    ]);
 
     let mutualFriendsCount = 0;
-    if (targetId !== req.user.id) {
-      const mutualRow = db
-        .prepare(
-          `SELECT COUNT(*) AS count
-           FROM friendships f1
-           INNER JOIN friendships f2 ON f1.friend_id = f2.friend_id
-           WHERE f1.user_id = ? AND f2.user_id = ?`
-        )
-        .get(req.user.id, targetId);
-      mutualFriendsCount = Number(mutualRow.count);
+    if (String(targetId) !== req.user.id) {
+      const [myFriends, targetFriends] = await Promise.all([
+        Friendship.find({ user: req.user.id }).select("friend").lean(),
+        Friendship.find({ user: targetId }).select("friend").lean(),
+      ]);
+      const myFriendSet = new Set(myFriends.map((f) => String(f.friend)));
+      mutualFriendsCount = targetFriends.filter((f) =>
+        myFriendSet.has(String(f.friend))
+      ).length;
     }
 
     res.json({
       user: {
-        ...toSafeUser(row),
-        isFriend: Boolean(row.is_friend),
-        friendsCount: Number(targetFriendsCountRow.count),
+        ...toSafeUser(doc),
+        isFriend: Boolean(isFriendDoc),
+        friendsCount: targetFriendsCount,
         mutualFriendsCount,
       },
     });

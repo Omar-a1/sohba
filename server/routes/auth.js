@@ -1,6 +1,7 @@
 const express = require("express");
 const bcrypt = require("bcryptjs");
-const { getDb } = require("../db");
+const User = require("../models/User");
+const Friendship = require("../models/Friendship");
 const { BCRYPT_ROUNDS } = require("../config");
 const {
   normalizeUsername,
@@ -15,13 +16,6 @@ const { createToken, requireAuth } = require("../middleware/auth");
 const { HttpError } = require("../middleware/errorHandler");
 
 const router = express.Router();
-
-function getFriendsCount(db, userId) {
-  const row = db
-    .prepare("SELECT COUNT(*) AS count FROM friendships WHERE user_id = ?")
-    .get(userId);
-  return Number(row.count);
-}
 
 router.post("/signup", async (req, res, next) => {
   try {
@@ -60,51 +54,44 @@ router.post("/signup", async (req, res, next) => {
       throw new HttpError(400, avatarCheck.error);
     }
 
-    const db = getDb();
-    const existingEmail = db
-      .prepare("SELECT id FROM users WHERE email = ?")
-      .get(email);
+    const existingEmail = await User.exists({ email });
     if (existingEmail) {
       throw new HttpError(409, "An account with this email already exists.");
     }
 
-    const existingUsername = db
-      .prepare("SELECT id FROM users WHERE username = ?")
-      .get(username);
+    const existingUsername = await User.exists({ username });
     if (existingUsername) {
       throw new HttpError(409, "This username is already taken.");
     }
 
     const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
-    const createdAt = new Date().toISOString();
 
-    const info = db
-      .prepare(
-        `INSERT INTO users (full_name, username, email, password_hash, bio, location, avatar_url, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-      )
-      .run(
-        fullName,
-        username,
-        email,
-        passwordHash,
-        bio,
-        location,
-        avatarCheck.value,
-        createdAt
-      );
+    const created = await User.create({
+      fullName,
+      username,
+      email,
+      passwordHash,
+      bio,
+      location,
+      avatarUrl: avatarCheck.value,
+    });
 
-    const userRow = db
-      .prepare(
-        "SELECT id, full_name, username, email, bio, location, avatar_url, created_at FROM users WHERE id = ?"
-      )
-      .get(Number(info.lastInsertRowid));
-
-    const user = toSafeUser(userRow, { includeEmail: true });
+    const user = toSafeUser(created, { includeEmail: true });
     const token = createToken(user);
 
     res.status(201).json({ token, user });
   } catch (err) {
+    if (err && err.code === 11000) {
+      const field = err.keyPattern && err.keyPattern.email ? "email" : "username";
+      return next(
+        new HttpError(
+          409,
+          field === "email"
+            ? "An account with this email already exists."
+            : "This username is already taken."
+        )
+      );
+    }
     next(err);
   }
 });
@@ -126,25 +113,20 @@ router.post("/login", async (req, res, next) => {
       throw new HttpError(400, "Please enter your email or username and password.");
     }
 
-    const db = getDb();
-    const userRow = db
-      .prepare(
-        `SELECT id, full_name, username, email, password_hash, bio, location, avatar_url, created_at
-         FROM users
-         WHERE email = ? OR username = ?`
-      )
-      .get(identifier, identifier);
+    const userDoc = await User.findOne({
+      $or: [{ email: identifier }, { username: identifier }],
+    });
 
-    if (!userRow) {
+    if (!userDoc) {
       throw new HttpError(401, "Invalid email/username or password.");
     }
 
-    const matches = await bcrypt.compare(password, userRow.password_hash);
+    const matches = await bcrypt.compare(password, userDoc.passwordHash);
     if (!matches) {
       throw new HttpError(401, "Invalid email/username or password.");
     }
 
-    const user = toSafeUser(userRow, { includeEmail: true });
+    const user = toSafeUser(userDoc, { includeEmail: true });
     const token = createToken(user);
 
     res.json({ token, user });
@@ -153,66 +135,60 @@ router.post("/login", async (req, res, next) => {
   }
 });
 
-router.get("/me", requireAuth, (req, res) => {
-  const db = getDb();
-  const user = toSafeUser(req.user.row, { includeEmail: true });
-  const friendsCount = getFriendsCount(db, req.user.id);
-  res.json({ user, friendsCount });
+router.get("/me", requireAuth, async (req, res, next) => {
+  try {
+    const user = toSafeUser(req.user.doc, { includeEmail: true });
+    const friendsCount = await Friendship.countDocuments({ user: req.user.id });
+    res.json({ user, friendsCount });
+  } catch (err) {
+    next(err);
+  }
 });
 
-router.put("/profile", requireAuth, (req, res, next) => {
+router.put("/profile", requireAuth, async (req, res, next) => {
   try {
     const body = req.body || {};
-    const current = req.user.row;
+    const updates = {};
 
-    let nextFullName = current.full_name;
     if (Object.prototype.hasOwnProperty.call(body, "fullName")) {
       const cleaned = sanitizeText(body.fullName, 80);
       if (!cleaned || cleaned.length < 2) {
         throw new HttpError(400, "Full name must be at least 2 characters.");
       }
-      nextFullName = cleaned;
+      updates.fullName = cleaned;
     }
 
-    let nextBio = current.bio || "";
     if (Object.prototype.hasOwnProperty.call(body, "bio")) {
       if (body.bio !== null && typeof body.bio !== "string") {
         throw new HttpError(400, "Bio must be a text string.");
       }
-      nextBio = sanitizeText(body.bio || "", 280);
+      updates.bio = sanitizeText(body.bio || "", 280);
     }
 
-    let nextLocation = current.location || "";
     if (Object.prototype.hasOwnProperty.call(body, "location")) {
       if (body.location !== null && typeof body.location !== "string") {
         throw new HttpError(400, "Location must be a text string.");
       }
-      nextLocation = sanitizeText(body.location || "", 80);
+      updates.location = sanitizeText(body.location || "", 80);
     }
 
-    let nextAvatarUrl = current.avatar_url || "";
     if (Object.prototype.hasOwnProperty.call(body, "avatarUrl")) {
       const avatarCheck = validateAvatarUrl(body.avatarUrl);
       if (!avatarCheck.valid) {
         throw new HttpError(400, avatarCheck.error);
       }
-      nextAvatarUrl = avatarCheck.value;
+      updates.avatarUrl = avatarCheck.value;
     }
 
-    const db = getDb();
-    db.prepare(
-      `UPDATE users
-       SET full_name = ?, bio = ?, location = ?, avatar_url = ?
-       WHERE id = ?`
-    ).run(nextFullName, nextBio, nextLocation, nextAvatarUrl, req.user.id);
+    const updatedDoc = await User.findByIdAndUpdate(
+      req.user.id,
+      { $set: updates },
+      { new: true, runValidators: true }
+    )
+      .select("-passwordHash")
+      .lean();
 
-    const updatedRow = db
-      .prepare(
-        "SELECT id, full_name, username, email, bio, location, avatar_url, created_at FROM users WHERE id = ?"
-      )
-      .get(req.user.id);
-
-    const user = toSafeUser(updatedRow, { includeEmail: true });
+    const user = toSafeUser(updatedDoc, { includeEmail: true });
     res.json({ user });
   } catch (err) {
     next(err);

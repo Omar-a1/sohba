@@ -1,7 +1,7 @@
 const express = require("express");
-const { getDb } = require("../db");
-const { escapeLikePattern } = require("../validators");
-const { toSafeUser, parsePositiveInt } = require("../serializers");
+const User = require("../models/User");
+const Friendship = require("../models/Friendship");
+const { toSafeUser, isValidObjectId } = require("../serializers");
 const { requireAuth } = require("../middleware/auth");
 const { HttpError } = require("../middleware/errorHandler");
 
@@ -9,46 +9,35 @@ const router = express.Router();
 
 router.use(requireAuth);
 
-function getFriendsCount(db, userId) {
-  const row = db
-    .prepare("SELECT COUNT(*) AS count FROM friendships WHERE user_id = ?")
-    .get(userId);
-  return Number(row.count);
-}
-
-router.get("/", (req, res, next) => {
+router.get("/", async (req, res, next) => {
   try {
-    const db = getDb();
-    const rawQ = typeof req.query.q === "string" ? req.query.q.trim() : "";
+    const rawQ = typeof req.query.q === "string" ? req.query.q.trim().toLowerCase() : "";
 
-    const conditions = ["f.user_id = ?"];
-    const params = [req.user.id];
+    const rows = await Friendship.find({ user: req.user.id })
+      .sort({ createdAt: -1, _id: -1 })
+      .populate("friend", "fullName username bio location avatarUrl createdAt")
+      .lean();
+
+    let friends = rows
+      .filter((row) => row.friend)
+      .map((row) => ({
+        ...toSafeUser(row.friend),
+        isFriend: true,
+        friendsSince:
+          row.createdAt instanceof Date
+            ? row.createdAt.toISOString()
+            : row.createdAt,
+      }));
 
     if (rawQ) {
-      const pattern = `%${escapeLikePattern(rawQ.toLowerCase())}%`;
-      conditions.push(
-        "(LOWER(u.full_name) LIKE ? ESCAPE '\\' OR LOWER(u.username) LIKE ? ESCAPE '\\' OR LOWER(u.bio) LIKE ? ESCAPE '\\' OR LOWER(u.location) LIKE ? ESCAPE '\\')"
+      friends = friends.filter(
+        (f) =>
+          f.fullName.toLowerCase().includes(rawQ) ||
+          f.username.toLowerCase().includes(rawQ) ||
+          f.bio.toLowerCase().includes(rawQ) ||
+          f.location.toLowerCase().includes(rawQ)
       );
-      params.push(pattern, pattern, pattern, pattern);
     }
-
-    const rows = db
-      .prepare(
-        `SELECT
-           u.id, u.full_name, u.username, u.bio, u.location, u.avatar_url, u.created_at,
-           f.created_at AS friends_since
-         FROM friendships f
-         INNER JOIN users u ON u.id = f.friend_id
-         WHERE ${conditions.join(" AND ")}
-         ORDER BY f.created_at DESC, f.id DESC`
-      )
-      .all(...params);
-
-    const friends = rows.map((row) => ({
-      ...toSafeUser(row),
-      isFriend: true,
-      friendsSince: row.friends_since,
-    }));
 
     res.json({
       friends,
@@ -59,47 +48,41 @@ router.get("/", (req, res, next) => {
   }
 });
 
-router.post("/:friendId", (req, res, next) => {
+router.post("/:friendId", async (req, res, next) => {
   try {
-    const friendId = parsePositiveInt(req.params.friendId);
-    if (!friendId) {
+    const friendId = req.params.friendId;
+    if (!isValidObjectId(friendId)) {
       throw new HttpError(400, "Invalid friend user ID.");
     }
 
-    if (friendId === req.user.id) {
+    if (String(friendId) === req.user.id) {
       throw new HttpError(400, "You cannot add yourself as a friend.");
     }
 
-    const db = getDb();
-    const targetUser = db
-      .prepare(
-        "SELECT id, full_name, username, bio, location, avatar_url, created_at FROM users WHERE id = ?"
-      )
-      .get(friendId);
+    const targetUser = await User.findById(friendId)
+      .select("fullName username bio location avatarUrl createdAt")
+      .lean();
 
     if (!targetUser) {
       throw new HttpError(404, "User not found.");
     }
 
-    const now = new Date().toISOString();
-    db.prepare(
-      `INSERT OR IGNORE INTO friendships (user_id, friend_id, created_at)
-       VALUES (?, ?, ?)`
-    ).run(req.user.id, friendId, now);
+    const friendship = await Friendship.findOneAndUpdate(
+      { user: req.user.id, friend: friendId },
+      { $setOnInsert: { user: req.user.id, friend: friendId } },
+      { upsert: true, new: true }
+    ).lean();
 
-    const friendship = db
-      .prepare(
-        "SELECT created_at FROM friendships WHERE user_id = ? AND friend_id = ?"
-      )
-      .get(req.user.id, friendId);
-
-    const friendsCount = getFriendsCount(db, req.user.id);
+    const friendsCount = await Friendship.countDocuments({ user: req.user.id });
 
     res.status(201).json({
       friend: {
         ...toSafeUser(targetUser),
         isFriend: true,
-        friendsSince: friendship.created_at,
+        friendsSince:
+          friendship.createdAt instanceof Date
+            ? friendship.createdAt.toISOString()
+            : friendship.createdAt,
       },
       friendsCount,
     });
@@ -108,19 +91,15 @@ router.post("/:friendId", (req, res, next) => {
   }
 });
 
-router.delete("/:friendId", (req, res, next) => {
+router.delete("/:friendId", async (req, res, next) => {
   try {
-    const friendId = parsePositiveInt(req.params.friendId);
-    if (!friendId) {
+    const friendId = req.params.friendId;
+    if (!isValidObjectId(friendId)) {
       throw new HttpError(400, "Invalid friend user ID.");
     }
 
-    const db = getDb();
-    db.prepare(
-      "DELETE FROM friendships WHERE user_id = ? AND friend_id = ?"
-    ).run(req.user.id, friendId);
-
-    const friendsCount = getFriendsCount(db, req.user.id);
+    await Friendship.deleteOne({ user: req.user.id, friend: friendId });
+    const friendsCount = await Friendship.countDocuments({ user: req.user.id });
 
     res.json({
       removedId: friendId,

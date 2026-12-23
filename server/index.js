@@ -3,30 +3,35 @@ const path = require("path");
 const express = require("express");
 const cors = require("cors");
 const { PORT, CLIENT_DIST_PATH } = require("./config");
-const { getDb, closeDb } = require("./db");
-const { seedDatabase } = require("./seedData");
+const { connectDb, closeDb } = require("./db");
+const User = require("./models/User");
 const authRoutes = require("./routes/auth");
 const userRoutes = require("./routes/users");
 const friendRoutes = require("./routes/friends");
 const { notFoundApiHandler, errorHandler } = require("./middleware/errorHandler");
-
-// Initialize persistent SQLite database and auto-seed when empty
-const db = getDb();
-const seedResult = seedDatabase(db);
-if (seedResult.seeded) {
-  console.log(
-    `[sohba] Seeded ${seedResult.usersCount} sample accounts and ${seedResult.friendshipsCount} friendships.`
-  );
-}
 
 const app = express();
 
 app.use(cors());
 app.use(express.json({ limit: "64kb" }));
 
-app.get("/api/health", (req, res) => {
-  const row = getDb().prepare("SELECT COUNT(*) AS count FROM users").get();
-  res.json({ ok: true, usersCount: Number(row.count) });
+// Ensure MongoDB is connected on every API request (Vercel serverless friendly)
+app.use("/api", async (req, res, next) => {
+  try {
+    await connectDb();
+    next();
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.get("/api/health", async (req, res, next) => {
+  try {
+    const usersCount = await User.countDocuments();
+    res.json({ ok: true, database: "mongodb", usersCount });
+  } catch (err) {
+    next(err);
+  }
 });
 
 app.use("/api/auth", authRoutes);
@@ -48,21 +53,29 @@ if (fs.existsSync(indexHtmlPath)) {
 app.use(errorHandler);
 
 if (require.main === module) {
-  const server = app.listen(PORT, () => {
-    console.log(`[sohba] Server listening on http://localhost:${PORT}`);
-  });
+  connectDb()
+    .then(() => {
+      console.log("[sohba] Connected to MongoDB.");
+      const server = app.listen(PORT, () => {
+        console.log(`[sohba] Server listening on http://localhost:${PORT}`);
+      });
 
-  function shutdown(signal) {
-    console.log(`[sohba] Received ${signal}, shutting down cleanly...`);
-    server.close(() => {
-      closeDb();
-      process.exit(0);
+      function shutdown(signal) {
+        console.log(`[sohba] Received ${signal}, shutting down cleanly...`);
+        server.close(async () => {
+          await closeDb();
+          process.exit(0);
+        });
+        setTimeout(() => process.exit(1), 5000).unref();
+      }
+
+      process.on("SIGINT", () => shutdown("SIGINT"));
+      process.on("SIGTERM", () => shutdown("SIGTERM"));
+    })
+    .catch((err) => {
+      console.error("[sohba] Failed to connect to MongoDB:", err.message);
+      process.exit(1);
     });
-    setTimeout(() => process.exit(1), 5000).unref();
-  }
-
-  process.on("SIGINT", () => shutdown("SIGINT"));
-  process.on("SIGTERM", () => shutdown("SIGTERM"));
 }
 
 module.exports = app;

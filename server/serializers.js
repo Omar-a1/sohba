@@ -1,35 +1,35 @@
-function toSafeUser(row, options = {}) {
-  const { includeEmail = false } = options;
-  if (!row) return null;
+const mongoose = require("mongoose");
+
+function toSafeUser(doc, { includeEmail = false } = {}) {
+  if (!doc) return null;
+
+  const createdAt =
+    doc.createdAt instanceof Date
+      ? doc.createdAt.toISOString()
+      : doc.createdAt || doc.created_at || new Date().toISOString();
 
   const user = {
-    id: Number(row.id),
-    fullName: row.full_name,
-    username: row.username,
-    bio: row.bio || "",
-    location: row.location || "",
-    avatarUrl: row.avatar_url || "",
-    createdAt: row.created_at,
+    id: String(doc._id || doc.id),
+    fullName: doc.fullName || doc.full_name || "",
+    username: doc.username || "",
+    bio: doc.bio || "",
+    location: doc.location || "",
+    avatarUrl: doc.avatarUrl || doc.avatar_url || "",
+    createdAt,
   };
 
   if (includeEmail) {
-    user.email = row.email;
+    user.email = doc.email || "";
   }
 
   return user;
 }
 
-function parsePositiveInt(raw) {
-  if (typeof raw === "number") {
-    return Number.isInteger(raw) && raw > 0 ? raw : null;
-  }
-  if (typeof raw !== "string") return null;
-  if (!/^\d+$/.test(raw.trim())) return null;
-  const num = Number(raw.trim());
-  return Number.isSafeInteger(num) && num > 0 ? num : null;
+function isValidObjectId(raw) {
+  return typeof raw === "string" && mongoose.Types.ObjectId.isValid(raw);
 }
 
 module.exports = {
   toSafeUser,
-  parsePositiveInt,
+  isValidObjectId,
 };

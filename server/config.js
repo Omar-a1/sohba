@@ -4,7 +4,9 @@ const crypto = require("crypto");
 require("dotenv").config({ path: path.resolve(__dirname, "..", ".env") });
 
 const ROOT_DIR = path.resolve(__dirname, "..");
-const DEFAULT_DB_PATH = path.join(__dirname, "data", "sohba.db");
+const DEFAULT_DB_PATH = process.env.VERCEL
+  ? path.join("/tmp", "sohba.db")
+  : path.join(__dirname, "data", "sohba.db");
 
 function resolvePath(inputPath, fallback) {
   if (!inputPath || typeof inputPath !== "string") return fallback;

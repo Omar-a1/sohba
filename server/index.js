@@ -47,18 +47,22 @@ if (fs.existsSync(indexHtmlPath)) {
 
 app.use(errorHandler);
 
-const server = app.listen(PORT, () => {
-  console.log(`[sohba] Server listening on http://localhost:${PORT}`);
-});
-
-function shutdown(signal) {
-  console.log(`[sohba] Received ${signal}, shutting down cleanly...`);
-  server.close(() => {
-    closeDb();
-    process.exit(0);
+if (require.main === module) {
+  const server = app.listen(PORT, () => {
+    console.log(`[sohba] Server listening on http://localhost:${PORT}`);
   });
-  setTimeout(() => process.exit(1), 5000).unref();
+
+  function shutdown(signal) {
+    console.log(`[sohba] Received ${signal}, shutting down cleanly...`);
+    server.close(() => {
+      closeDb();
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(1), 5000).unref();
+  }
+
+  process.on("SIGINT", () => shutdown("SIGINT"));
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
 }
 
-process.on("SIGINT", () => shutdown("SIGINT"));
-process.on("SIGTERM", () => shutdown("SIGTERM"));
+module.exports = app;

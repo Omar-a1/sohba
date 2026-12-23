@@ -1903,6 +1903,10 @@ img {
     gap: 12px;
   }
 
+  .topnav {
+    height: auto;
+  }
+
   .topnav__inner {
     flex-wrap: wrap;
     height: auto;
@@ -1914,7 +1918,7 @@ img {
     display: contents;
   }
 
-  .topnav__brand {
+  .brand {
     order: 1;
     height: 54px;
     padding-left: 16px;

@@ -138,8 +138,11 @@ router.post("/login", async (req, res, next) => {
 router.get("/me", requireAuth, async (req, res, next) => {
   try {
     const user = toSafeUser(req.user.doc, { includeEmail: true });
-    const friendsCount = await Friendship.countDocuments({ user: req.user.id });
-    res.json({ user, friendsCount });
+    const [friendsCount, pendingIncomingCount] = await Promise.all([
+      Friendship.countDocuments({ user: req.user.id, status: "accepted" }),
+      Friendship.countDocuments({ friend: req.user.id, status: "pending" }),
+    ]);
+    res.json({ user, friendsCount, pendingIncomingCount });
   } catch (err) {
     next(err);
   }

@@ -14,13 +14,20 @@ const friendshipSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    status: {
+      type: String,
+      enum: ["pending", "accepted"],
+      default: "pending",
+      index: true,
+    },
   },
   {
-    timestamps: { createdAt: "createdAt", updatedAt: false },
+    timestamps: { createdAt: "createdAt", updatedAt: "updatedAt" },
   }
 );
 
 friendshipSchema.index({ user: 1, friend: 1 }, { unique: true });
+friendshipSchema.index({ friend: 1, status: 1 });
 
 module.exports =
   mongoose.models.Friendship || mongoose.model("Friendship", friendshipSchema);

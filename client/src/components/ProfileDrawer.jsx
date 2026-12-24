@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   Calendar,
+  Clock,
   MapPin,
   UserCheck,
   UserMinus,
@@ -27,6 +28,8 @@ export function ProfileDrawer({
   initialPerson = null,
   onClose,
   onToggleFriend,
+  onAcceptFollow,
+  onDeclineFollow,
 }) {
   const [person, setPerson] = useState(initialPerson);
   const [loading, setLoading] = useState(false);
@@ -90,27 +93,114 @@ export function ProfileDrawer({
 
   if (!isOpen) return null;
 
-  async function handleToggle() {
+  const followStatus =
+    person?.followStatus || (person?.isFriend ? 'mutual' : 'none');
+
+  async function handleFollow() {
     if (!person || busy || !onToggleFriend) return;
     setBusy(true);
     setError('');
     try {
-      const nextIsFriend = !person.isFriend;
-      await onToggleFriend(person, nextIsFriend);
+      const result = await onToggleFriend(person, true);
+      const nextStatus = result?.followStatus || 'pending_sent';
       setPerson((prev) =>
         prev
           ? {
               ...prev,
-              isFriend: nextIsFriend,
+              followStatus: nextStatus,
+              isFriend: nextStatus === 'mutual',
               friendsCount:
-                typeof prev.friendsCount === 'number'
-                  ? Math.max(0, prev.friendsCount + (nextIsFriend ? 1 : -1))
+                nextStatus === 'mutual' && typeof prev.friendsCount === 'number'
+                  ? prev.friendsCount + 1
                   : prev.friendsCount,
             }
           : prev
       );
     } catch (err) {
-      setError(err.message || 'Could not update friendship.');
+      setError(err.message || 'Could not update follow status.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRemoveOrCancel() {
+    if (!person || busy || !onToggleFriend) return;
+    setBusy(true);
+    setError('');
+    try {
+      const wasMutual = followStatus === 'mutual';
+      await onToggleFriend(person, false);
+      setPerson((prev) =>
+        prev
+          ? {
+              ...prev,
+              followStatus: 'none',
+              isFriend: false,
+              friendsCount:
+                wasMutual && typeof prev.friendsCount === 'number'
+                  ? Math.max(0, prev.friendsCount - 1)
+                  : prev.friendsCount,
+            }
+          : prev
+      );
+    } catch (err) {
+      setError(err.message || 'Could not update follow status.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleAccept() {
+    if (!person || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      if (onAcceptFollow) {
+        await onAcceptFollow(person);
+      } else if (onToggleFriend) {
+        await onToggleFriend(person, true);
+      }
+      setPerson((prev) =>
+        prev
+          ? {
+              ...prev,
+              followStatus: 'mutual',
+              isFriend: true,
+              friendsCount:
+                typeof prev.friendsCount === 'number'
+                  ? prev.friendsCount + 1
+                  : prev.friendsCount,
+            }
+          : prev
+      );
+    } catch (err) {
+      setError(err.message || 'Could not accept follow request.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDecline() {
+    if (!person || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      if (onDeclineFollow) {
+        await onDeclineFollow(person);
+      } else if (onToggleFriend) {
+        await onToggleFriend(person, false);
+      }
+      setPerson((prev) =>
+        prev
+          ? {
+              ...prev,
+              followStatus: 'none',
+              isFriend: false,
+            }
+          : prev
+      );
+    } catch (err) {
+      setError(err.message || 'Could not decline follow request.');
     } finally {
       setBusy(false);
     }
@@ -215,10 +305,24 @@ export function ProfileDrawer({
                   </div>
                 )}
 
-                {person.isFriend && (
+                {followStatus === 'mutual' && (
                   <div className="drawer__meta-item text-accent">
                     <UserCheck size={15} strokeWidth={1.5} aria-hidden="true" />
-                    <span>In your friends circle</span>
+                    <span>Mutual follow</span>
+                  </div>
+                )}
+
+                {followStatus === 'pending_sent' && (
+                  <div className="drawer__meta-item text-muted">
+                    <Clock size={15} strokeWidth={1.5} aria-hidden="true" />
+                    <span>Follow request sent — waiting for approval</span>
+                  </div>
+                )}
+
+                {followStatus === 'pending_received' && (
+                  <div className="drawer__meta-item text-accent">
+                    <UserPlus size={15} strokeWidth={1.5} aria-hidden="true" />
+                    <span>Followed you — waiting for your approval</span>
                   </div>
                 )}
 
@@ -237,27 +341,58 @@ export function ProfileDrawer({
           ) : null}
         </div>
 
-        {person && onToggleFriend && (
-          <div className="drawer__footer">
-            {person.isFriend ? (
+        {person && (onToggleFriend || onAcceptFollow || onDeclineFollow) && (
+          <div className="drawer__footer" style={{ display: 'flex', gap: 8 }}>
+            {followStatus === 'mutual' ? (
               <button
                 type="button"
                 className="btn btn-danger-ghost btn-block"
-                onClick={handleToggle}
+                onClick={handleRemoveOrCancel}
                 disabled={busy}
               >
                 <UserMinus size={16} strokeWidth={1.5} aria-hidden="true" />
-                <span>{busy ? 'Removing...' : 'Remove friend'}</span>
+                <span>{busy ? 'Updating...' : 'Unfollow'}</span>
               </button>
+            ) : followStatus === 'pending_sent' ? (
+              <button
+                type="button"
+                className="btn btn-secondary btn-block"
+                onClick={handleRemoveOrCancel}
+                disabled={busy}
+              >
+                <Clock size={16} strokeWidth={1.5} aria-hidden="true" />
+                <span>{busy ? 'Cancelling...' : 'Cancel request'}</span>
+              </button>
+            ) : followStatus === 'pending_received' ? (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  style={{ flex: 1 }}
+                  onClick={handleAccept}
+                  disabled={busy}
+                >
+                  <UserCheck size={16} strokeWidth={1.5} aria-hidden="true" />
+                  <span>{busy ? 'Updating...' : 'Follow back & approve'}</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-danger-ghost"
+                  onClick={handleDecline}
+                  disabled={busy}
+                >
+                  Decline
+                </button>
+              </>
             ) : (
               <button
                 type="button"
                 className="btn btn-primary btn-block"
-                onClick={handleToggle}
+                onClick={handleFollow}
                 disabled={busy}
               >
                 <UserPlus size={16} strokeWidth={1.5} aria-hidden="true" />
-                <span>{busy ? 'Adding...' : 'Add friend'}</span>
+                <span>{busy ? 'Sending...' : 'Follow'}</span>
               </button>
             )}
           </div>

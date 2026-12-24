@@ -113,8 +113,24 @@ export const api = {
     return request(`/api/friends${qs ? `?${qs}` : ''}`);
   },
 
+  getFollowRequests() {
+    return request('/api/friends/requests');
+  },
+
   addFriend(friendId) {
     return request(`/api/friends/${encodeURIComponent(friendId)}`, {
+      method: 'POST',
+    });
+  },
+
+  acceptFollow(friendId) {
+    return request(`/api/friends/${encodeURIComponent(friendId)}/accept`, {
+      method: 'POST',
+    });
+  },
+
+  declineFollow(friendId) {
+    return request(`/api/friends/${encodeURIComponent(friendId)}/decline`, {
       method: 'POST',
     });
   },

@@ -17,12 +17,18 @@ import { ProfileDrawer } from '../components/ProfileDrawer.jsx';
 
 const FILTER_OPTIONS = [
   { id: 'all', label: 'All' },
-  { id: 'discover', label: 'Not added' },
-  { id: 'friends', label: 'Friends' },
+  { id: 'discover', label: 'Not followed' },
+  { id: 'requests', label: 'Requests' },
+  { id: 'friends', label: 'Mutual' },
 ];
 
 export function ExplorePage() {
-  const { friendsCount, setFriendsCount } = useAuth();
+  const {
+    friendsCount,
+    setFriendsCount,
+    pendingIncomingCount,
+    setPendingIncomingCount,
+  } = useAuth();
 
   const [people, setPeople] = useState([]);
   const [totalPeople, setTotalPeople] = useState(0);
@@ -63,6 +69,9 @@ export function ExplorePage() {
         if (typeof data?.friendsCount === 'number') {
           setFriendsCount(data.friendsCount);
         }
+        if (typeof data?.pendingIncomingCount === 'number') {
+          setPendingIncomingCount(data.pendingIncomingCount);
+        }
         setError('');
       } catch (err) {
         setError(err.message || 'Could not load the Explore directory.');
@@ -70,7 +79,7 @@ export function ExplorePage() {
         setLoadingExplore(false);
       }
     },
-    [setFriendsCount]
+    [setFriendsCount, setPendingIncomingCount]
   );
 
   const loadFriends = useCallback(async () => {
@@ -82,12 +91,15 @@ export function ExplorePage() {
       setFriendsCount(
         typeof data?.total === 'number' ? data.total : list.length
       );
+      if (typeof data?.pendingIncomingCount === 'number') {
+        setPendingIncomingCount(data.pendingIncomingCount);
+      }
     } catch (err) {
       setError((prev) => prev || err.message || 'Could not load your friends list.');
     } finally {
       setLoadingFriends(false);
     }
-  }, [setFriendsCount]);
+  }, [setFriendsCount, setPendingIncomingCount]);
 
   useEffect(() => {
     loadFriends();
@@ -109,15 +121,75 @@ export function ExplorePage() {
     });
   }
 
-  async function handleAddFriend(person) {
-    if (!person || busyIds.has(person.id)) return;
+  async function handleFollowOrBack(person) {
+    if (!person || busyIds.has(person.id)) return null;
     setPersonBusy(person.id, true);
     setError('');
     try {
       const data = await api.addFriend(person.id);
+      const nextStatus = data?.followStatus || 'pending_sent';
+      const isMutual = nextStatus === 'mutual';
+
+      if (isMutual) {
+        const addedFriend = data?.friend || {
+          ...person,
+          isFriend: true,
+          followStatus: 'mutual',
+          friendsSince: new Date().toISOString(),
+        };
+        setFriends((prev) => {
+          const filtered = prev.filter((f) => f.id !== addedFriend.id);
+          return [addedFriend, ...filtered];
+        });
+      }
+
+      setPeople((prev) => {
+        const updated = prev.map((p) =>
+          p.id === person.id
+            ? { ...p, isFriend: isMutual, followStatus: nextStatus }
+            : p
+        );
+        if (activeFilter === 'discover' && isMutual) {
+          return updated.filter((p) => p.id !== person.id);
+        }
+        if (activeFilter === 'requests' && nextStatus !== 'pending_received') {
+          return updated.filter((p) => p.id !== person.id);
+        }
+        return updated;
+      });
+
+      if (typeof data?.friendsCount === 'number') {
+        setFriendsCount(data.friendsCount);
+      }
+      if (typeof data?.pendingIncomingCount === 'number') {
+        setPendingIncomingCount(data.pendingIncomingCount);
+      }
+
+      if (selectedPersonInitial && selectedPersonInitial.id === person.id) {
+        setSelectedPersonInitial((prev) =>
+          prev ? { ...prev, isFriend: isMutual, followStatus: nextStatus } : prev
+        );
+      }
+
+      return data;
+    } catch (err) {
+      setError(err.message || `Could not follow ${person.fullName}.`);
+      throw err;
+    } finally {
+      setPersonBusy(person.id, false);
+    }
+  }
+
+  async function handleAcceptFollow(person) {
+    if (!person || busyIds.has(person.id)) return null;
+    setPersonBusy(person.id, true);
+    setError('');
+    try {
+      const data = await api.acceptFollow(person.id);
       const addedFriend = data?.friend || {
         ...person,
         isFriend: true,
+        followStatus: 'mutual',
         friendsSince: new Date().toISOString(),
       };
 
@@ -128,9 +200,11 @@ export function ExplorePage() {
 
       setPeople((prev) => {
         const updated = prev.map((p) =>
-          p.id === person.id ? { ...p, isFriend: true } : p
+          p.id === person.id
+            ? { ...p, isFriend: true, followStatus: 'mutual' }
+            : p
         );
-        if (activeFilter === 'discover') {
+        if (activeFilter === 'requests') {
           return updated.filter((p) => p.id !== person.id);
         }
         return updated;
@@ -138,17 +212,59 @@ export function ExplorePage() {
 
       if (typeof data?.friendsCount === 'number') {
         setFriendsCount(data.friendsCount);
-      } else {
-        setFriendsCount((prev) => prev + 1);
+      }
+      if (typeof data?.pendingIncomingCount === 'number') {
+        setPendingIncomingCount(data.pendingIncomingCount);
       }
 
       if (selectedPersonInitial && selectedPersonInitial.id === person.id) {
         setSelectedPersonInitial((prev) =>
-          prev ? { ...prev, isFriend: true } : prev
+          prev ? { ...prev, isFriend: true, followStatus: 'mutual' } : prev
         );
       }
+      return data;
     } catch (err) {
-      setError(err.message || `Could not add ${person.fullName}.`);
+      setError(err.message || `Could not approve follow from ${person.fullName}.`);
+      throw err;
+    } finally {
+      setPersonBusy(person.id, false);
+    }
+  }
+
+  async function handleDeclineFollow(person) {
+    if (!person || busyIds.has(person.id)) return null;
+    setPersonBusy(person.id, true);
+    setError('');
+    try {
+      const data = await api.declineFollow(person.id);
+
+      setPeople((prev) => {
+        const updated = prev.map((p) =>
+          p.id === person.id
+            ? { ...p, isFriend: false, followStatus: 'none' }
+            : p
+        );
+        if (activeFilter === 'requests') {
+          return updated.filter((p) => p.id !== person.id);
+        }
+        return updated;
+      });
+
+      if (typeof data?.friendsCount === 'number') {
+        setFriendsCount(data.friendsCount);
+      }
+      if (typeof data?.pendingIncomingCount === 'number') {
+        setPendingIncomingCount(data.pendingIncomingCount);
+      }
+
+      if (selectedPersonInitial && selectedPersonInitial.id === person.id) {
+        setSelectedPersonInitial((prev) =>
+          prev ? { ...prev, isFriend: false, followStatus: 'none' } : prev
+        );
+      }
+      return data;
+    } catch (err) {
+      setError(err.message || `Could not decline follow from ${person.fullName}.`);
       throw err;
     } finally {
       setPersonBusy(person.id, false);
@@ -166,7 +282,9 @@ export function ExplorePage() {
 
       setPeople((prev) => {
         const updated = prev.map((p) =>
-          p.id === person.id ? { ...p, isFriend: false } : p
+          p.id === person.id
+            ? { ...p, isFriend: false, followStatus: 'none' }
+            : p
         );
         if (activeFilter === 'friends') {
           return updated.filter((p) => p.id !== person.id);
@@ -176,17 +294,18 @@ export function ExplorePage() {
 
       if (typeof data?.friendsCount === 'number') {
         setFriendsCount(data.friendsCount);
-      } else {
-        setFriendsCount((prev) => Math.max(0, prev - 1));
+      }
+      if (typeof data?.pendingIncomingCount === 'number') {
+        setPendingIncomingCount(data.pendingIncomingCount);
       }
 
       if (selectedPersonInitial && selectedPersonInitial.id === person.id) {
         setSelectedPersonInitial((prev) =>
-          prev ? { ...prev, isFriend: false } : prev
+          prev ? { ...prev, isFriend: false, followStatus: 'none' } : prev
         );
       }
     } catch (err) {
-      setError(err.message || `Could not remove ${person.fullName}.`);
+      setError(err.message || `Could not unfollow ${person.fullName}.`);
       throw err;
     } finally {
       setPersonBusy(person.id, false);
@@ -194,20 +313,34 @@ export function ExplorePage() {
   }
 
   function handleAddSafe(person) {
-    handleAddFriend(person).catch(() => {});
+    handleFollowOrBack(person).catch(() => {});
+  }
+
+  function handleAcceptSafe(person) {
+    handleAcceptFollow(person).catch(() => {});
+  }
+
+  function handleDeclineSafe(person) {
+    handleDeclineFollow(person).catch(() => {});
   }
 
   function handleRemoveSafe(person) {
     handleRemoveFriend(person).catch(() => {});
   }
 
-  async function handleDrawerToggle(person, nextIsFriend) {
-    if (nextIsFriend) {
-      await handleAddFriend(person);
+  async function handleDrawerToggle(person, nextIsFollow) {
+    if (nextIsFollow) {
+      return await handleFollowOrBack(person);
     } else {
       await handleRemoveFriend(person);
+      return { followStatus: 'none' };
     }
   }
+
+  const handleRequestsChanged = useCallback(() => {
+    loadFriends();
+    loadExplore({ q: debouncedQuery, filter: activeFilter });
+  }, [loadFriends, loadExplore, debouncedQuery, activeFilter]);
 
   const handleSelectPerson = useCallback((person) => {
     setSelectedPersonId(person.id);
@@ -234,7 +367,7 @@ export function ExplorePage() {
 
   return (
     <div className="app-shell">
-      <TopNav />
+      <TopNav onRequestsChanged={handleRequestsChanged} />
 
       <main className="page-container">
         <div className="explore-mobile-tabs">
@@ -326,6 +459,7 @@ export function ExplorePage() {
                   if (totalPeople > 0) {
                     if (opt.id === 'all') count = totalPeople;
                     if (opt.id === 'discover') count = notAddedCount;
+                    if (opt.id === 'requests') count = pendingIncomingCount;
                     if (opt.id === 'friends') count = friendsCount;
                   }
                   return (
@@ -399,6 +533,8 @@ export function ExplorePage() {
                     person={person}
                     busy={busyIds.has(person.id)}
                     onAdd={handleAddSafe}
+                    onAccept={handleAcceptSafe}
+                    onDecline={handleDeclineSafe}
                     onRemove={handleRemoveSafe}
                     onSelect={handleSelectPerson}
                   />
@@ -497,6 +633,8 @@ export function ExplorePage() {
         initialPerson={selectedPersonInitial}
         onClose={handleCloseDrawer}
         onToggleFriend={handleDrawerToggle}
+        onAcceptFollow={handleAcceptFollow}
+        onDeclineFollow={handleDeclineFollow}
       />
     </div>
   );

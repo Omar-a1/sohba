@@ -6,6 +6,7 @@ const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [friendsCount, setFriendsCount] = useState(0);
+  const [pendingIncomingCount, setPendingIncomingCount] = useState(0);
   const [loading, setLoading] = useState(() => Boolean(getToken()));
 
   const refreshMe = useCallback(async () => {
@@ -13,6 +14,7 @@ export function AuthProvider({ children }) {
     if (!token) {
       setUser(null);
       setFriendsCount(0);
+      setPendingIncomingCount(0);
       setLoading(false);
       return null;
     }
@@ -21,11 +23,15 @@ export function AuthProvider({ children }) {
       const data = await api.me();
       setUser(data.user || null);
       setFriendsCount(typeof data.friendsCount === 'number' ? data.friendsCount : 0);
+      setPendingIncomingCount(
+        typeof data.pendingIncomingCount === 'number' ? data.pendingIncomingCount : 0
+      );
       return data.user || null;
     } catch {
       clearToken();
       setUser(null);
       setFriendsCount(0);
+      setPendingIncomingCount(0);
       return null;
     } finally {
       setLoading(false);
@@ -46,8 +52,14 @@ export function AuthProvider({ children }) {
       setFriendsCount(
         typeof meData.friendsCount === 'number' ? meData.friendsCount : 0
       );
+      setPendingIncomingCount(
+        typeof meData.pendingIncomingCount === 'number'
+          ? meData.pendingIncomingCount
+          : 0
+      );
     } catch {
       setFriendsCount(0);
+      setPendingIncomingCount(0);
     }
     return data;
   }, []);
@@ -57,6 +69,7 @@ export function AuthProvider({ children }) {
     setToken(data.token);
     setUser(data.user || null);
     setFriendsCount(0);
+    setPendingIncomingCount(0);
     return data;
   }, []);
 
@@ -64,6 +77,7 @@ export function AuthProvider({ children }) {
     clearToken();
     setUser(null);
     setFriendsCount(0);
+    setPendingIncomingCount(0);
   }, []);
 
   const updateUser = useCallback((nextUser) => {
@@ -76,6 +90,8 @@ export function AuthProvider({ children }) {
         user,
         friendsCount,
         setFriendsCount,
+        pendingIncomingCount,
+        setPendingIncomingCount,
         loading,
         login,
         signup,

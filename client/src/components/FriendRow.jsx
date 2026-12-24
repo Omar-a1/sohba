@@ -46,8 +46,8 @@ export function FriendRow({
           className="friend-row__remove"
           onClick={handleRemove}
           disabled={busy}
-          title={`Remove ${friend.fullName}`}
-          aria-label={`Remove ${friend.fullName} from friends`}
+          title={`Unfollow ${friend.fullName}`}
+          aria-label={`Unfollow ${friend.fullName}`}
         >
           <UserMinus size={15} strokeWidth={1.5} />
         </button>

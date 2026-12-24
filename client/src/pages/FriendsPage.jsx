@@ -8,7 +8,7 @@ import { PersonCard } from '../components/PersonCard.jsx';
 import { ProfileDrawer } from '../components/ProfileDrawer.jsx';
 
 export function FriendsPage() {
-  const { friendsCount, setFriendsCount } = useAuth();
+  const { friendsCount, setFriendsCount, setPendingIncomingCount } = useAuth();
 
   const [friends, setFriends] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -39,6 +39,9 @@ export function FriendsPage() {
             typeof data?.total === 'number' ? data.total : list.length
           );
         }
+        if (typeof data?.pendingIncomingCount === 'number') {
+          setPendingIncomingCount(data.pendingIncomingCount);
+        }
         setError('');
       } catch (err) {
         setError(err.message || 'Could not load your friends.');
@@ -46,7 +49,7 @@ export function FriendsPage() {
         setLoading(false);
       }
     },
-    [setFriendsCount]
+    [setFriendsCount, setPendingIncomingCount]
   );
 
   useEffect(() => {
@@ -147,7 +150,7 @@ export function FriendsPage() {
 
   return (
     <div className="app-shell">
-      <TopNav />
+      <TopNav onRequestsChanged={() => loadFriends(debouncedQuery)} />
 
       <main className="page-container">
         <header className="page-header">
@@ -261,7 +264,7 @@ export function FriendsPage() {
             {friends.map((friend) => (
               <PersonCard
                 key={friend.id}
-                person={{ ...friend, isFriend: true }}
+                person={{ ...friend, isFriend: true, followStatus: 'mutual' }}
                 busy={busyIds.has(friend.id)}
                 onRemove={handleRemoveSafe}
                 onSelect={handleSelectPerson}

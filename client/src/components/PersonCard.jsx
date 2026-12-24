@@ -1,4 +1,4 @@
-import { Check, MapPin, UserMinus, UserPlus } from 'lucide-react';
+import { Check, Clock, MapPin, UserCheck, UserMinus, UserPlus, X } from 'lucide-react';
 import { Avatar } from './Avatar.jsx';
 
 function isNewAccount(createdAt) {
@@ -22,6 +22,8 @@ function formatShortDate(iso) {
 export function PersonCard({
   person,
   onAdd,
+  onAccept,
+  onDecline,
   onRemove,
   onSelect,
   busy = false,
@@ -29,12 +31,21 @@ export function PersonCard({
 }) {
   if (!person) return null;
 
-  const isFriend = Boolean(person.isFriend);
+  const followStatus =
+    person.followStatus || (person.isFriend ? 'mutual' : 'none');
+  const isMutual = followStatus === 'mutual';
+  const isPendingSent = followStatus === 'pending_sent';
+  const isPendingReceived = followStatus === 'pending_received';
+
   const showNew = isNewAccount(person.createdAt);
   const footerMeta =
     metaText ||
-    (person.friendsSince
-      ? `Friends since ${formatShortDate(person.friendsSince)}`
+    (isMutual && person.friendsSince
+      ? `Mutual since ${formatShortDate(person.friendsSince)}`
+      : isPendingReceived
+      ? 'Followed you'
+      : isPendingSent
+      ? 'Waiting for approval'
       : person.createdAt
       ? `Joined ${formatShortDate(person.createdAt)}`
       : '');
@@ -51,14 +62,30 @@ export function PersonCard({
     }
   }
 
-  function handleToggle(e) {
+  function handleFollow(e) {
     e.stopPropagation();
     if (busy) return;
-    if (isFriend) {
-      if (onRemove) onRemove(person);
-    } else if (onAdd) {
-      onAdd(person);
-    }
+    if (onAdd) onAdd(person);
+  }
+
+  function handleAcceptClick(e) {
+    e.stopPropagation();
+    if (busy) return;
+    if (onAccept) onAccept(person);
+    else if (onAdd) onAdd(person);
+  }
+
+  function handleDeclineClick(e) {
+    e.stopPropagation();
+    if (busy) return;
+    if (onDecline) onDecline(person);
+    else if (onRemove) onRemove(person);
+  }
+
+  function handleRemoveClick(e) {
+    e.stopPropagation();
+    if (busy) return;
+    if (onRemove) onRemove(person);
   }
 
   return (
@@ -77,6 +104,17 @@ export function PersonCard({
           <div className="person-card__name-row">
             <h3 className="person-card__name">{person.fullName}</h3>
             {showNew && <span className="tag tag--new">New</span>}
+            {isPendingReceived && (
+              <span
+                className="tag"
+                style={{
+                  background: 'rgba(16, 185, 129, 0.12)',
+                  color: '#047857',
+                }}
+              >
+                Follows you
+              </span>
+            )}
           </div>
 
           <span className="person-card__handle">@{person.username}</span>
@@ -99,34 +137,69 @@ export function PersonCard({
       <div className="person-card__footer">
         {footerMeta && <span className="person-card__meta">{footerMeta}</span>}
 
-        <div className="person-card__actions">
-          {isFriend ? (
+        <div className="person-card__actions" style={{ display: 'flex', gap: 6 }}>
+          {isMutual ? (
             <button
               type="button"
               className="btn btn-sm btn-friend-added"
-              onClick={handleToggle}
+              onClick={handleRemoveClick}
               disabled={busy}
-              aria-label={`Remove ${person.fullName} from friends`}
+              aria-label={`Unfollow ${person.fullName}`}
             >
               <span className="label-default">
                 <Check size={14} strokeWidth={1.75} aria-hidden="true" />
-                <span>{busy ? 'Updating...' : 'Friends'}</span>
+                <span>{busy ? 'Updating...' : 'Mutual'}</span>
               </span>
               <span className="label-hover">
                 <UserMinus size={14} strokeWidth={1.5} aria-hidden="true" />
-                <span>Remove</span>
+                <span>Unfollow</span>
               </span>
             </button>
+          ) : isPendingSent ? (
+            <button
+              type="button"
+              className="btn btn-sm btn-secondary"
+              onClick={handleRemoveClick}
+              disabled={busy}
+              aria-label={`Cancel follow request to ${person.fullName}`}
+              title="Click to cancel request"
+            >
+              <Clock size={14} strokeWidth={1.5} aria-hidden="true" />
+              <span>{busy ? 'Cancelling...' : 'Pending'}</span>
+            </button>
+          ) : isPendingReceived ? (
+            <>
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                onClick={handleAcceptClick}
+                disabled={busy}
+                aria-label={`Follow back and approve ${person.fullName}`}
+              >
+                <UserCheck size={14} strokeWidth={1.5} aria-hidden="true" />
+                <span>{busy ? 'Updating...' : 'Follow back'}</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost btn-icon"
+                onClick={handleDeclineClick}
+                disabled={busy}
+                aria-label={`Decline follow request from ${person.fullName}`}
+                title="Decline"
+              >
+                <X size={14} strokeWidth={1.5} aria-hidden="true" />
+              </button>
+            </>
           ) : (
             <button
               type="button"
               className="btn btn-sm btn-primary"
-              onClick={handleToggle}
+              onClick={handleFollow}
               disabled={busy}
-              aria-label={`Add ${person.fullName} as a friend`}
+              aria-label={`Follow ${person.fullName}`}
             >
               <UserPlus size={14} strokeWidth={1.5} aria-hidden="true" />
-              <span>{busy ? 'Adding...' : 'Add friend'}</span>
+              <span>{busy ? 'Sending...' : 'Follow'}</span>
             </button>
           )}
         </div>

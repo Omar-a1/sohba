@@ -4,6 +4,7 @@ import { Bell, BookUser, Compass, LogOut, Users } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { Avatar } from './Avatar.jsx';
 import { FollowRequestsModal } from './FollowRequestsModal.jsx';
+import { ThemeToggle } from './ThemeToggle.jsx';
 
 export function TopNav({ onRequestsChanged }) {
   const { user, friendsCount, pendingIncomingCount, logout } = useAuth();
@@ -55,7 +56,7 @@ export function TopNav({ onRequestsChanged }) {
                 type="button"
                 onClick={() => setRequestsOpen(true)}
                 className={`topnav__link${pendingIncomingCount > 0 ? ' topnav__link--active' : ''}`}
-                style={{ background: 'transparent', border: 'none', cursor: 'pointer' }}
+                style={{ background: 'transparent', borderTop: 0, borderLeft: 0, borderRight: 0, cursor: 'pointer' }}
                 aria-label={`Follow requests (${pendingIncomingCount} pending)`}
                 title="Check if someone followed you"
               >
@@ -63,12 +64,7 @@ export function TopNav({ onRequestsChanged }) {
                 <span>Requests</span>
                 {pendingIncomingCount > 0 && (
                   <span
-                    className="topnav__count"
-                    style={{
-                      background: '#059669',
-                      color: '#fff',
-                      fontWeight: 600,
-                    }}
+                    className="topnav__count topnav__count--alert"
                     aria-label={`${pendingIncomingCount} incoming follow requests`}
                   >
                     {pendingIncomingCount}
@@ -79,6 +75,8 @@ export function TopNav({ onRequestsChanged }) {
           </div>
 
           <div className="topnav__right">
+            <ThemeToggle />
+
             {user && (
               <NavLink
                 to="/profile"

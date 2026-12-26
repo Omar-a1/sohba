@@ -105,15 +105,7 @@ export function PersonCard({
             <h3 className="person-card__name">{person.fullName}</h3>
             {showNew && <span className="tag tag--new">New</span>}
             {isPendingReceived && (
-              <span
-                className="tag"
-                style={{
-                  background: 'rgba(16, 185, 129, 0.12)',
-                  color: '#047857',
-                }}
-              >
-                Follows you
-              </span>
+              <span className="tag tag--accent">Follows you</span>
             )}
           </div>
 
@@ -137,7 +129,7 @@ export function PersonCard({
       <div className="person-card__footer">
         {footerMeta && <span className="person-card__meta">{footerMeta}</span>}
 
-        <div className="person-card__actions" style={{ display: 'flex', gap: 6 }}>
+        <div className="person-card__actions">
           {isMutual ? (
             <button
               type="button"
@@ -158,14 +150,20 @@ export function PersonCard({
           ) : isPendingSent ? (
             <button
               type="button"
-              className="btn btn-sm btn-secondary"
+              className="btn btn-sm btn-pending"
               onClick={handleRemoveClick}
               disabled={busy}
               aria-label={`Cancel follow request to ${person.fullName}`}
               title="Click to cancel request"
             >
-              <Clock size={14} strokeWidth={1.5} aria-hidden="true" />
-              <span>{busy ? 'Cancelling...' : 'Pending'}</span>
+              <span className="label-default">
+                <Clock size={14} strokeWidth={1.5} aria-hidden="true" />
+                <span>{busy ? 'Cancelling...' : 'Pending'}</span>
+              </span>
+              <span className="label-hover">
+                <X size={14} strokeWidth={1.6} aria-hidden="true" />
+                <span>Cancel</span>
+              </span>
             </button>
           ) : isPendingReceived ? (
             <>

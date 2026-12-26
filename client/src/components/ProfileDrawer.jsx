@@ -356,7 +356,7 @@ export function ProfileDrawer({
             ) : followStatus === 'pending_sent' ? (
               <button
                 type="button"
-                className="btn btn-secondary btn-block"
+                className="btn btn-pending btn-block"
                 onClick={handleRemoveOrCancel}
                 disabled={busy}
               >

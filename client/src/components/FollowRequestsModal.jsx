@@ -156,45 +156,19 @@ export function FollowRequestsModal({ isOpen, onClose, onChanged }) {
 
   return (
     <div
-      className="drawer-backdrop"
+      className="modal-backdrop"
       onClick={(e) => {
         if (e.target === e.currentTarget && onClose) onClose();
       }}
       role="dialog"
       aria-modal="true"
       aria-labelledby="follow-modal-title"
-      style={{ alignItems: 'center', justifyContent: 'center', padding: 16 }}
     >
-      <div
-        className="follow-modal"
-        style={{
-          background: 'var(--bg-surface, #fff)',
-          border: '1px solid var(--border-subtle, #e5e7eb)',
-          borderRadius: 16,
-          width: '100%',
-          maxWidth: 520,
-          maxHeight: '85vh',
-          display: 'flex',
-          flexDirection: 'column',
-          boxShadow: '0 24px 64px rgba(0, 0, 0, 0.16)',
-          overflow: 'hidden',
-        }}
-      >
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: '16px 20px',
-            borderBottom: '1px solid var(--border-subtle, #e5e7eb)',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      <div className="follow-modal">
+        <div className="follow-modal__header">
+          <div className="follow-modal__title-wrap">
             <Bell size={18} strokeWidth={1.6} aria-hidden="true" />
-            <h2
-              id="follow-modal-title"
-              style={{ margin: 0, fontSize: '1.05rem', fontWeight: 600 }}
-            >
+            <h2 id="follow-modal-title" className="follow-modal__title">
               Follow Requests
             </h2>
           </div>
@@ -204,11 +178,11 @@ export function FollowRequestsModal({ isOpen, onClose, onChanged }) {
             onClick={onClose}
             aria-label="Close follow requests window"
           >
-            <X size={18} strokeWidth={1.5} />
+            <X size={18} strokeWidth={1.6} />
           </button>
         </div>
 
-        <div style={{ padding: 20, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div className="follow-modal__body">
           {error && (
             <div className="alert alert--error" role="alert">
               <AlertCircle size={16} strokeWidth={1.5} aria-hidden="true" />
@@ -231,26 +205,26 @@ export function FollowRequestsModal({ isOpen, onClose, onChanged }) {
           ) : (
             <>
               <div
-                style={{
-                  padding: '14px 16px',
-                  borderRadius: 12,
-                  background: hasIncoming
-                    ? 'rgba(16, 185, 129, 0.08)'
-                    : 'var(--bg-muted, #f5f5f4)',
-                  border: hasIncoming
-                    ? '1px solid rgba(16, 185, 129, 0.25)'
-                    : '1px solid var(--border-subtle, #e5e7eb)',
-                  display: 'flex',
-                  alignItems: 'flex-start',
-                  gap: 10,
-                }}
+                className={`follow-modal__status${
+                  hasIncoming ? ' follow-modal__status--active' : ''
+                }`}
               >
                 {hasIncoming ? (
-                  <UserCheck size={18} strokeWidth={1.6} style={{ color: '#059669', flexShrink: 0, marginTop: 2 }} />
+                  <UserCheck
+                    size={18}
+                    strokeWidth={1.6}
+                    className="follow-modal__status-icon"
+                    aria-hidden="true"
+                  />
                 ) : (
-                  <Bell size={18} strokeWidth={1.6} style={{ color: 'var(--text-muted, #71717a)', flexShrink: 0, marginTop: 2 }} />
+                  <Bell
+                    size={18}
+                    strokeWidth={1.6}
+                    className="follow-modal__status-icon"
+                    aria-hidden="true"
+                  />
                 )}
-                <div style={{ fontSize: '0.9rem', lineHeight: 1.45 }}>
+                <div className="follow-modal__status-copy">
                   {hasIncoming ? (
                     <>
                       <strong>
@@ -259,14 +233,14 @@ export function FollowRequestsModal({ isOpen, onClose, onChanged }) {
                           ? 'person followed you!'
                           : 'people followed you!'}
                       </strong>
-                      <div className="text-muted" style={{ fontSize: '0.82rem', marginTop: 2 }}>
+                      <div className="follow-modal__status-sub">
                         Approve and follow back to complete the mutual connection.
                       </div>
                     </>
                   ) : (
                     <>
                       <strong>No one has followed you yet</strong>
-                      <div className="text-muted" style={{ fontSize: '0.82rem', marginTop: 2 }}>
+                      <div className="follow-modal__status-sub">
                         When someone sends you a follow request, it will appear here for your approval.
                       </div>
                     </>
@@ -275,49 +249,25 @@ export function FollowRequestsModal({ isOpen, onClose, onChanged }) {
               </div>
 
               {incoming.length > 0 && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <span
-                    className="drawer__section-label"
-                    style={{ fontSize: '0.75rem', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase' }}
-                  >
+                <div className="follow-modal__section">
+                  <span className="drawer__section-label">
                     Waiting for your approval ({incoming.length})
                   </span>
                   {incoming.map((person) => {
                     const busy = busyIds.has(person.id);
                     return (
-                      <div
-                        key={person.id}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: 12,
-                          padding: '10px 12px',
-                          borderRadius: 12,
-                          border: '1px solid var(--border-subtle, #e5e7eb)',
-                          flexWrap: 'wrap',
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
+                      <div key={person.id} className="follow-modal__row">
+                        <div className="follow-modal__person">
                           <Avatar src={person.avatarUrl} name={person.fullName} size="sm" />
-                          <div style={{ minWidth: 0 }}>
-                            <div style={{ fontWeight: 600, fontSize: '0.92rem' }}>
+                          <div className="follow-modal__person-info">
+                            <div className="follow-modal__person-name">
                               {person.fullName}
                             </div>
-                            <div
-                              className="text-muted"
-                              style={{
-                                fontSize: '0.8rem',
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: 6,
-                                flexWrap: 'wrap',
-                              }}
-                            >
+                            <div className="follow-modal__person-meta">
                               <span>@{person.username}</span>
                               {person.location && (
-                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                                  <MapPin size={11} strokeWidth={1.5} />
+                                <span className="follow-modal__meta-chip">
+                                  <MapPin size={11} strokeWidth={1.5} aria-hidden="true" />
                                   {person.location}
                                 </span>
                               )}
@@ -328,7 +278,7 @@ export function FollowRequestsModal({ isOpen, onClose, onChanged }) {
                           </div>
                         </div>
 
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <div className="follow-modal__actions">
                           <button
                             type="button"
                             className="btn btn-primary btn-sm"
@@ -354,49 +304,37 @@ export function FollowRequestsModal({ isOpen, onClose, onChanged }) {
               )}
 
               {outgoing.length > 0 && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 4 }}>
-                  <span
-                    className="drawer__section-label"
-                    style={{ fontSize: '0.75rem', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase' }}
-                  >
+                <div className="follow-modal__section">
+                  <span className="drawer__section-label">
                     Sent requests — pending approval ({outgoing.length})
                   </span>
                   {outgoing.map((person) => {
                     const busy = busyIds.has(person.id);
                     return (
-                      <div
-                        key={person.id}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: 12,
-                          padding: '10px 12px',
-                          borderRadius: 12,
-                          border: '1px solid var(--border-subtle, #e5e7eb)',
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
+                      <div key={person.id} className="follow-modal__row">
+                        <div className="follow-modal__person">
                           <Avatar src={person.avatarUrl} name={person.fullName} size="sm" />
-                          <div style={{ minWidth: 0 }}>
-                            <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>
+                          <div className="follow-modal__person-info">
+                            <div className="follow-modal__person-name">
                               {person.fullName}
                             </div>
-                            <div className="text-muted" style={{ fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: 6 }}>
-                              <Clock size={11} strokeWidth={1.5} />
+                            <div className="follow-modal__person-meta">
+                              <Clock size={11} strokeWidth={1.5} aria-hidden="true" />
                               <span>@{person.username} · Pending</span>
                             </div>
                           </div>
                         </div>
 
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-sm"
-                          onClick={() => handleCancelOutgoing(person)}
-                          disabled={busy}
-                        >
-                          {busy ? '...' : 'Cancel'}
-                        </button>
+                        <div className="follow-modal__actions">
+                          <button
+                            type="button"
+                            className="btn btn-danger-ghost btn-sm"
+                            onClick={() => handleCancelOutgoing(person)}
+                            disabled={busy}
+                          >
+                            {busy ? '...' : 'Cancel'}
+                          </button>
+                        </div>
                       </div>
                     );
                   })}

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AlertCircle, BookUser, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
+import { ThemeToggle } from '../components/ThemeToggle.jsx';
 
 export function LoginPage() {
   const { login } = useAuth();
@@ -47,11 +48,14 @@ export function LoginPage() {
       <div className="auth-shell">
         <section className="auth-sheet" aria-labelledby="login-heading">
           <div className="auth-header">
-            <div className="auth-brand">
-              <span className="auth-brand__icon" aria-hidden="true">
-                <BookUser size={22} strokeWidth={1.5} />
-              </span>
-              <span className="auth-brand__name">Sohba</span>
+            <div className="auth-brand-row">
+              <div className="auth-brand">
+                <span className="auth-brand__icon" aria-hidden="true">
+                  <BookUser size={22} strokeWidth={1.5} />
+                </span>
+                <span className="auth-brand__name">Sohba</span>
+              </div>
+              <ThemeToggle />
             </div>
             <h1 id="login-heading" className="auth-title">
               Sign in

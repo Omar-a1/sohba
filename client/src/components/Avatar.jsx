@@ -1,15 +1,15 @@
 import { useEffect, useState } from 'react';
 
-// Deterministic muted earth-tone swatches for monogram fallbacks
+// Deterministic theme-aware swatches for monogram fallbacks
 const MONOGRAM_SWATCHES = [
-  { bg: '#E5ECE8', fg: '#1F3A30' }, // forest sage
-  { bg: '#F0E4D8', fg: '#6B4226' }, // warm clay
-  { bg: '#E8E4DA', fg: '#44403C' }, // limestone
-  { bg: '#EFE8D5', fg: '#614B1F' }, // muted ochre
-  { bg: '#E6ECE4', fg: '#2F4630' }, // dry olive
-  { bg: '#F2E5E1', fg: '#7A352A' }, // soft terracotta
-  { bg: '#E4E7E6', fg: '#2E4040' }, // river slate
-  { bg: '#EBE6DE', fg: '#4A3F35' }, // espresso parchment
+  { bg: 'var(--avatar-0-bg)', fg: 'var(--avatar-0-fg)' }, // forest sage
+  { bg: 'var(--avatar-1-bg)', fg: 'var(--avatar-1-fg)' }, // warm clay
+  { bg: 'var(--avatar-2-bg)', fg: 'var(--avatar-2-fg)' }, // limestone
+  { bg: 'var(--avatar-3-bg)', fg: 'var(--avatar-3-fg)' }, // muted ochre
+  { bg: 'var(--avatar-4-bg)', fg: 'var(--avatar-4-fg)' }, // dry olive
+  { bg: 'var(--avatar-5-bg)', fg: 'var(--avatar-5-fg)' }, // soft terracotta
+  { bg: 'var(--avatar-6-bg)', fg: 'var(--avatar-6-fg)' }, // river slate
+  { bg: 'var(--avatar-7-bg)', fg: 'var(--avatar-7-fg)' }, // espresso parchment
 ];
 
 function isSafeImageUrl(url) {
